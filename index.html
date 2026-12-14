@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    
+    <!-- GitHub Pages 배포용 SEO 및 소셜 공유(OG) 메타 태그 -->
+    <title>말랑 캐릭터 메이커 | 나만의 귀여운 아바타 만들기</title>
+    <meta name="description" content="다양한 얼굴, 눈, 입, 헤어, 액세서리 파츠를 드래그해서 나만의 귀여운 캐릭터를 만들고 PNG 이미지로 저장해보세요!">
+    <meta property="og:title" content="말랑 캐릭터 메이커">
+    <meta property="og:description" content="파츠를 끌어다 놓아 나만의 캐릭터를 완성해보세요!">
+    <meta property="og:type" content="website">
+    
+    <!-- 인라인 SVG 파비콘 (외부 파일 의존성 제거) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧸</text></svg>">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Jua & Pretendard -->
+    <link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        display: ['Jua', 'sans-serif'],
+                        sans: ['Pretendard', 'sans-serif'],
+                    },
+                    colors: {
+                        pastel: {
+                            pink: '#FF8FA3',
+                            purple: '#B388EB',
+                            blue: '#72EFDD',
+                            yellow: '#FFD166',
+                            bg: '#FFF8F3'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        /* 도트 격자 캔버스 배경 */
+        .canvas-grid {
+            background-color: #ffffff;
+            background-image: radial-gradient(#e2e8f0 1.5px, transparent 1.5px);
+            background-size: 20px 20px;
+        }
+
+        /* 배치된 파츠 스타일 */
+        .placed-part {
+            position: absolute;
+            cursor: grab;
+            transform-origin: center center;
+            transition: filter 0.15s ease;
+        }
+        .placed-part:active {
+            cursor: grabbing;
+        }
+        .placed-part.selected {
+            outline: 2.5px dashed #FF8FA3;
+            outline-offset: 4px;
+            border-radius: 12px;
+            z-index: 50 !important;
+        }
+
+        /* 귀여운 입체 버튼 스타일 */
+        .game-btn {
+            transition: all 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12);
+        }
+        .game-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.12);
+        }
+
+        /* 스크롤바 커스텀 */
+        .part-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .part-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="bg-pastel-bg text-slate-800 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- 상단 헤더 & 액션 바 -->
+    <header class="w-full bg-white/90 backdrop-blur-md border-b border-orange-100 px-4 py-2.5 flex items-center justify-between shadow-sm z-30">
+        <div class="flex items-center gap-2">
+            <div class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-pink-400 to-amber-300 flex items-center justify-center text-white shadow-md">
+                <i data-lucide="sparkles" class="w-5 h-5"></i>
+            </div>
+            <h1 class="font-display text-xl sm:text-2xl text-slate-800 tracking-wide">말랑 캐릭터 메이커</h1>
+        </div>
+
+        <!-- 상단 컨트롤 버튼들 -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <button onclick="randomizeCharacter()" class="game-btn px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold text-xs sm:text-sm flex items-center gap-1.5" title="랜덤 생성">
+                <i data-lucide="dices" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">랜덤 조합</span>
+            </button>
+            <button onclick="resetCanvas()" class="game-btn px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-1.5" title="초기화">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">비우기</span>
+            </button>
+            <button onclick="exportCharacterImage()" class="game-btn px-3.5 py-2 rounded-xl bg-pink-500 hover:bg-pink-600 text-white font-bold text-xs sm:text-sm flex items-center gap-1.5" title="이미지로 저장">
+                <i data-lucide="camera" class="w-4 h-4"></i>
+                <span>완성 & 저장</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 플레이 영역 -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        
+        <!-- 왼쪽/상단: 캐릭터 스테이지(캔버스) 영역 -->
+        <div class="flex-1 flex flex-col items-center justify-center p-3 sm:p-6 relative bg-gradient-to-b from-orange-50/50 to-pink-50/50">
+            
+            <!-- 배경 테마 빠른 변경 바 -->
+            <div class="mb-3 flex flex-wrap items-center justify-center gap-2 bg-white/80 backdrop-blur px-3 py-1.5 rounded-2xl shadow-sm border border-orange-100">
+                <span class="text-xs font-bold text-slate-500 mr-1">배경색:</span>
+                <button onclick="changeStageBg('#ffffff')" class="w-5 h-5 rounded-full bg-white border border-slate-300 shadow-inner hover:scale-110 transition-transform" aria-label="흰색 배경"></button>
+                <button onclick="changeStageBg('#FFE5EC')" class="w-5 h-5 rounded-full bg-[#FFE5EC] border border-pink-200 hover:scale-110 transition-transform" aria-label="분홍색 배경"></button>
+                <button onclick="changeStageBg('#E0F4FF')" class="w-5 h-5 rounded-full bg-[#E0F4FF] border border-sky-200 hover:scale-110 transition-transform" aria-label="하늘색 배경"></button>
+                <button onclick="changeStageBg('#FFF3B0')" class="w-5 h-5 rounded-full bg-[#FFF3B0] border border-amber-200 hover:scale-110 transition-transform" aria-label="노란색 배경"></button>
+                <button onclick="changeStageBg('#E8F5E9')" class="w-5 h-5 rounded-full bg-[#E8F5E9] border border-emerald-200 hover:scale-110 transition-transform" aria-label="민트색 배경"></button>
+                <button onclick="changeStageBg('#2B2D42')" class="w-5 h-5 rounded-full bg-[#2B2D42] border border-slate-600 hover:scale-110 transition-transform" aria-label="네이비 배경"></button>
+            </div>
+
+            <!-- 실제 드래그 드롭이 일어나는 캐릭터 보드 -->
+            <div id="characterStage" class="canvas-grid relative w-full max-w-[340px] sm:max-w-[400px] aspect-square rounded-3xl shadow-xl border-4 border-white overflow-hidden transition-colors duration-300">
+                
+                <!-- 안내 가이드 문구 -->
+                <div id="emptyHint" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 pointer-events-none p-6 text-center">
+                    <i data-lucide="mouse-pointer-click" class="w-10 h-10 mb-2 text-pink-300 animate-bounce"></i>
+                    <p class="font-display text-lg text-slate-500">파츠를 여기로 끌어오세요!</p>
+                    <p class="text-xs mt-1">클릭해서 추가하거나 드래그해서 자유롭게 배치할 수 있어요</p>
+                </div>
+
+                <!-- 배치된 파츠들이 들어가는 레이어 -->
+                <div id="partsLayer" class="w-full h-full relative"></div>
+            </div>
+
+            <!-- 선택된 파츠 미세 조정 툴바 -->
+            <div id="partControls" class="mt-3 h-12 flex items-center justify-center gap-1.5 sm:gap-2 bg-white px-3 py-1.5 rounded-2xl shadow-md border border-pink-100 opacity-40 pointer-events-none transition-all">
+                <button onclick="modifySelected('scale', 0.1)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="크게">
+                    <i data-lucide="zoom-in" class="w-4 h-4"></i>
+                </button>
+                <button onclick="modifySelected('scale', -0.1)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="작게">
+                    <i data-lucide="zoom-out" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-5 bg-slate-200"></div>
+                <button onclick="modifySelected('rotate', -15)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="왼쪽 회전">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+                <button onclick="modifySelected('rotate', 15)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="오른쪽 회전">
+                    <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-5 bg-slate-200"></div>
+                <button onclick="modifySelected('layer', 1)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="맨 앞으로">
+                    <i data-lucide="bring-to-front" class="w-4 h-4"></i>
+                </button>
+                <button onclick="modifySelected('layer', -1)" class="p-1.5 rounded-xl hover:bg-pink-50 text-slate-700" title="맨 뒤로">
+                    <i data-lucide="send-to-back" class="w-4 h-4"></i>
+                </button>
+                <div class="w-px h-5 bg-slate-200"></div>
+                <button onclick="deleteSelected()" class="p-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600" title="삭제">
+                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- 오른쪽/하단: 파츠 선택 팔레트 패널 -->
+        <div class="w-full md:w-[380px] lg:w-[440px] bg-white border-t md:border-t-0 md:border-l border-orange-100 flex flex-col h-[42vh] md:h-full shadow-lg z-20">
+            
+            <!-- 카테고리 탭 -->
+            <div class="flex items-center gap-1 p-2 bg-orange-50/60 border-b border-orange-100 overflow-x-auto part-scroll">
+                <button onclick="selectCategory('face')" id="cat-face" class="cat-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm bg-pink-500 text-white shadow-sm whitespace-nowrap transition-all">
+                    😊 얼굴형
+                </button>
+                <button onclick="selectCategory('eyes')" id="cat-eyes" class="cat-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white whitespace-nowrap transition-all">
+                    👀 눈
+                </button>
+                <button onclick="selectCategory('mouth')" id="cat-mouth" class="cat-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white whitespace-nowrap transition-all">
+                    👄 입/코
+                </button>
+                <button onclick="selectCategory('hair')" id="cat-hair" class="cat-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white whitespace-nowrap transition-all">
+                    💇 헤어
+                </button>
+                <button onclick="selectCategory('acc')" id="cat-acc" class="cat-btn px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm text-slate-600 hover:bg-white whitespace-nowrap transition-all">
+                    🎀 꾸미기
+                </button>
+            </div>
+
+            <!-- 파츠 아이템 그리드 -->
+            <div id="paletteGrid" class="flex-1 p-3 sm:p-4 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-3 gap-2.5 sm:gap-3 overflow-y-auto part-scroll content-start">
+                <!-- JS로 동적 생성 -->
+            </div>
+
+            <!-- 하단 팁 -->
+            <div class="px-4 py-2 bg-slate-50 border-t border-slate-100 text-[11px] text-slate-400 flex items-center justify-between">
+                <span>💡 파츠를 캔버스로 드래그하거나 탭하세요!</span>
+                <span id="partCountBadge" class="font-bold text-pink-500">배치된 파츠: 0개</span>
+            </div>
+        </div>
+    </main>
+
+    <!-- 완성 이미지 미리보기 모달 -->
+    <div id="exportModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl flex flex-col items-center text-center">
+            <div class="w-12 h-12 rounded-2xl bg-pink-100 text-pink-500 flex items-center justify-center mb-3">
+                <i data-lucide="party-popper" class="w-6 h-6"></i>
+            </div>
+            <h2 class="font-display text-2xl text-slate-800">나만의 캐릭터 완성!</h2>
+            <p class="text-xs text-slate-500 mt-1 mb-4">귀여운 캐릭터가 이미지로 생성되었습니다.</p>
+            
+            <div class="w-60 h-60 rounded-2xl overflow-hidden border-4 border-pink-100 shadow-inner mb-5 bg-slate-50 flex items-center justify-center">
+                <img id="exportedImg" src="" alt="완성된 캐릭터" class="w-full h-full object-contain">
+            </div>
+
+            <div class="flex gap-2 w-full">
+                <button onclick="closeExportModal()" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-sm text-slate-700">
+                    계속 꾸미기
+                </button>
+                <a id="downloadLink" href="#" download="my-character.png" class="flex-1 py-3 rounded-xl bg-pink-500 hover:bg-pink-600 font-bold text-sm text-white flex items-center justify-center gap-1.5 shadow-lg shadow-pink-500/30">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span>PNG 저장</span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 드래그 중인 고스트 파츠 -->
+    <div id="dragGhost" class="fixed pointer-events-none z-50 hidden transform -translate-x-1/2 -translate-y-1/2 opacity-90 scale-110"></div>
+
+    <script>
+        // ==========================================
+        // 1. 고품질 SVG 벡터 파츠 데이터베이스
+        // ==========================================
+        const PARTS_DB = {
+            face: [
+                {
+                    id: 'face-round-peach',
+                    name: '복숭아 얼굴',
+                    defaultX: 50, defaultY: 54, width: 170, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <circle cx="100" cy="105" r="80" fill="#FFE0BD" stroke="#3D2C2E" stroke-width="6"/>
+                            <circle cx="55" cy="120" r="12" fill="#FF9AA2" opacity="0.5"/>
+                            <circle cx="145" cy="120" r="12" fill="#FF9AA2" opacity="0.5"/>
+                          </svg>`
+                },
+                {
+                    id: 'face-mochi',
+                    name: '말랑 모찌',
+                    defaultX: 50, defaultY: 55, width: 185, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <path d="M25,120 C25,55 60,35 100,35 C140,35 175,55 175,120 C175,165 145,175 100,175 C55,175 25,165 25,120 Z" fill="#FFFDF9" stroke="#3D2C2E" stroke-width="6"/>
+                            <ellipse cx="52" cy="128" rx="13" ry="8" fill="#FFB7B2" opacity="0.6"/>
+                            <ellipse cx="148" cy="128" rx="13" ry="8" fill="#FFB7B2" opacity="0.6"/>
+                          </svg>`
+                },
+                {
+                    id: 'face-bear',
+                    name: '곰돌이 얼굴',
+                    defaultX: 50, defaultY: 52, width: 180, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <circle cx="42" cy="48" r="26" fill="#C68B59" stroke="#3D2C2E" stroke-width="6"/>
+                            <circle cx="42" cy="48" r="13" fill="#E6B89C"/>
+                            <circle cx="158" cy="48" r="26" fill="#C68B59" stroke="#3D2C2E" stroke-width="6"/>
+                            <circle cx="158" cy="48" r="13" fill="#E6B89C"/>
+                            <ellipse cx="100" cy="112" rx="78" ry="70" fill="#C68B59" stroke="#3D2C2E" stroke-width="6"/>
+                            <ellipse cx="100" cy="128" rx="28" ry="22" fill="#F3D5B5"/>
+                          </svg>`
+                },
+                {
+                    id: 'face-cat',
+                    name: '야옹이 얼굴',
+                    defaultX: 50, defaultY: 52, width: 180, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <polygon points="30,85 38,22 85,55" fill="#FFD166" stroke="#3D2C2E" stroke-width="6" stroke-linejoin="round"/>
+                            <polygon points="170,85 162,22 115,55" fill="#FFD166" stroke="#3D2C2E" stroke-width="6" stroke-linejoin="round"/>
+                            <ellipse cx="100" cy="115" rx="76" ry="66" fill="#FFD166" stroke="#3D2C2E" stroke-width="6"/>
+                            <line x1="20" y1="110" x2="45" y2="115" stroke="#3D2C2E" stroke-width="4" stroke-linecap="round"/>
+                            <line x1="180" y1="110" x2="155" y2="115" stroke="#3D2C2E" stroke-width="4" stroke-linecap="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'face-tan',
+                    name: '건강한 피부',
+                    defaultX: 50, defaultY: 54, width: 170, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <circle cx="100" cy="105" r="80" fill="#D4A373" stroke="#3D2C2E" stroke-width="6"/>
+                            <circle cx="55" cy="120" r="11" fill="#E07A5F" opacity="0.5"/>
+                            <circle cx="145" cy="120" r="11" fill="#E07A5F" opacity="0.5"/>
+                          </svg>`
+                },
+                {
+                    id: 'face-alien',
+                    name: '민트 슬라임',
+                    defaultX: 50, defaultY: 54, width: 175, zIndex: 10,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+                            <path d="M100,25 C145,25 180,75 175,130 C170,170 140,180 100,180 C60,180 30,170 25,130 C20,75 55,25 100,25 Z" fill="#80FFDB" stroke="#3D2C2E" stroke-width="6"/>
+                            <ellipse cx="75" cy="52" rx="14" ry="7" transform="rotate(-25 75 52)" fill="#FFFFFF" opacity="0.8"/>
+                          </svg>`
+                }
+            ],
+            eyes: [
+                {
+                    id: 'eyes-sparkle',
+                    name: '초롱초롱 눈',
+                    defaultX: 50, defaultY: 52, width: 110, zIndex: 20,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 60" width="140" height="60">
+                            <circle cx="35" cy="30" r="16" fill="#3D2C2E"/>
+                            <circle cx="30" cy="24" r="6" fill="#FFFFFF"/>
+                            <circle cx="41" cy="35" r="2.5" fill="#FFFFFF"/>
+                            <circle cx="105" cy="30" r="16" fill="#3D2C2E"/>
+                            <circle cx="100" cy="24" r="6" fill="#FFFFFF"/>
+                            <circle cx="111" cy="35" r="2.5" fill="#FFFFFF"/>
+                          </svg>`
+                },
+                {
+                    id: 'eyes-happy',
+                    name: '눈웃음',
+                    defaultX: 50, defaultY: 52, width: 110, zIndex: 20,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 60" width="140" height="60">
+                            <path d="M18,36 Q35,14 52,36" fill="none" stroke="#3D2C2E" stroke-width="7" stroke-linecap="round"/>
+                            <path d="M88,36 Q105,14 122,36" fill="none" stroke="#3D2C2E" stroke-width="7" stroke-linecap="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'eyes-dot',
+                    name: '콩알 눈',
+                    defaultX: 50, defaultY: 53, width: 100, zIndex: 20,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 60" width="140" height="60">
+                            <circle cx="38" cy="30" r="9" fill="#3D2C2E"/>
+                            <circle cx="102" cy="30" r="9" fill="#3D2C2E"/>
+                          </svg>`
+                },
+                {
+                    id: 'eyes-wink',
+                    name: '상큼 윙크',
+                    defaultX: 50, defaultY: 52, width: 110, zIndex: 20,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 60" width="140" height="60">
+                            <circle cx="35" cy="30" r="15" fill="#3D2C2E"/>
+                            <circle cx="30" cy="25" r="5" fill="#FFFFFF"/>
+                            <path d="M88,24 L115,31 L88,38" fill="none" stroke="#3D2C2E" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'eyes-sunglasses',
+                    name: '힙합 선글라스',
+                    defaultX: 50, defaultY: 51, width: 135, zIndex: 25,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 60" width="160" height="60">
+                            <rect x="12" y="12" width="56" height="36" rx="10" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+                            <rect x="92" y="12" width="56" height="36" rx="10" fill="#1E293B" stroke="#0F172A" stroke-width="4"/>
+                            <line x1="68" y1="24" x2="92" y2="24" stroke="#0F172A" stroke-width="6"/>
+                            <line x1="22" y1="20" x2="38" y2="38" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.4"/>
+                            <line x1="102" y1="20" x2="118" y2="38" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.4"/>
+                          </svg>`
+                },
+                {
+                    id: 'eyes-heart',
+                    name: '하트 뿅뿅',
+                    defaultX: 50, defaultY: 52, width: 115, zIndex: 20,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 60" width="140" height="60">
+                            <path d="M35,45 C35,45 15,32 15,20 C15,12 25,10 35,20 C45,10 55,12 55,20 C55,32 35,45 35,45 Z" fill="#FF4D6D" stroke="#3D2C2E" stroke-width="3"/>
+                            <path d="M105,45 C105,45 85,32 85,20 C85,12 95,10 105,20 C115,10 125,12 125,20 C125,32 105,45 105,45 Z" fill="#FF4D6D" stroke="#3D2C2E" stroke-width="3"/>
+                          </svg>`
+                }
+            ],
+            mouth: [
+                {
+                    id: 'mouth-smile',
+                    name: '방긋 미소',
+                    defaultX: 50, defaultY: 64, width: 52, zIndex: 22,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50" width="80" height="50">
+                            <path d="M15,15 Q40,45 65,15 Z" fill="#FF758F" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'mouth-cat',
+                    name: '고양이 입',
+                    defaultX: 50, defaultY: 63, width: 55, zIndex: 22,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 50" width="80" height="50">
+                            <path d="M12,22 Q26,38 40,22 Q54,38 68,22" fill="none" stroke="#3D2C2E" stroke-width="6" stroke-linecap="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'mouth-oh',
+                    name: '오잉 입',
+                    defaultX: 50, defaultY: 64, width: 34, zIndex: 22,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="60" height="60">
+                            <ellipse cx="30" cy="30" rx="12" ry="15" fill="#FF758F" stroke="#3D2C2E" stroke-width="5"/>
+                          </svg>`
+                },
+                {
+                    id: 'mouth-tongue',
+                    name: '메롱 혀',
+                    defaultX: 50, defaultY: 64, width: 52, zIndex: 22,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60" width="80" height="60">
+                            <path d="M14,20 L66,20" stroke="#3D2C2E" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M28,20 L28,38 C28,46 52,46 52,38 L52,20 Z" fill="#FF4D6D" stroke="#3D2C2E" stroke-width="4.5"/>
+                          </svg>`
+                },
+                {
+                    id: 'mouth-beak',
+                    name: '병아리 부리',
+                    defaultX: 50, defaultY: 62, width: 46, zIndex: 22,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60" width="80" height="60">
+                            <ellipse cx="40" cy="26" rx="22" ry="12" fill="#FFB703" stroke="#3D2C2E" stroke-width="4.5"/>
+                            <ellipse cx="40" cy="38" rx="16" ry="9" fill="#FB8500" stroke="#3D2C2E" stroke-width="4.5"/>
+                          </svg>`
+                }
+            ],
+            hair: [
+                {
+                    id: 'hair-bob',
+                    name: '단발 머리',
+                    defaultX: 50, defaultY: 36, width: 195, zIndex: 30,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 150" width="220" height="150">
+                            <path d="M22,125 C15,45 55,12 110,12 C165,12 205,45 198,125 C185,115 178,80 172,62 C145,75 75,75 48,62 C42,80 35,115 22,125 Z" fill="#4A3525" stroke="#3D2C2E" stroke-width="6" stroke-linejoin="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'hair-pink-bangs',
+                    name: '핑크 앞머리',
+                    defaultX: 50, defaultY: 33, width: 180, zIndex: 30,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120" width="200" height="120">
+                            <path d="M20,95 C20,30 60,10 100,10 C140,10 180,30 180,95 C160,65 140,60 125,82 C112,60 88,60 75,82 C60,60 40,65 20,95 Z" fill="#FF8FA3" stroke="#3D2C2E" stroke-width="6" stroke-linejoin="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'hair-sprout',
+                    name: '새싹 머리',
+                    defaultX: 50, defaultY: 22, width: 70, zIndex: 35,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+                            <path d="M50,90 Q50,50 50,40" fill="none" stroke="#3D2C2E" stroke-width="6" stroke-linecap="round"/>
+                            <path d="M50,45 C20,45 15,15 48,32 Z" fill="#52B788" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <path d="M50,45 C80,45 85,15 52,32 Z" fill="#74C69D" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                          </svg>`
+                },
+                {
+                    id: 'hair-curl',
+                    name: '뽀글 파마',
+                    defaultX: 50, defaultY: 31, width: 195, zIndex: 30,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 120" width="220" height="120">
+                            <path d="M25,85 A22,22 0 0,1 55,50 A25,25 0 0,1 95,32 A26,26 0 0,1 135,32 A25,25 0 0,1 175,50 A22,22 0 0,1 195,85 Q110,65 25,85 Z" fill="#3B2F2F" stroke="#2B2121" stroke-width="6" stroke-linejoin="round"/>
+                          </svg>`
+                }
+            ],
+            acc: [
+                {
+                    id: 'acc-ribbon',
+                    name: '왕리본',
+                    defaultX: 68, defaultY: 28, width: 75, zIndex: 40,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80">
+                            <polygon points="60,40 15,12 15,68" fill="#FF4D6D" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <polygon points="60,40 105,12 105,68" fill="#FF4D6D" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <circle cx="60" cy="40" r="14" fill="#FF8FA3" stroke="#3D2C2E" stroke-width="5"/>
+                          </svg>`
+                },
+                {
+                    id: 'acc-crown',
+                    name: '황금 왕관',
+                    defaultX: 50, defaultY: 21, width: 85, zIndex: 40,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 90" width="120" height="90">
+                            <polygon points="15,75 15,25 42,50 60,15 78,50 105,25 105,75" fill="#FFD166" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <circle cx="60" cy="58" r="6" fill="#EF476F"/>
+                          </svg>`
+                },
+                {
+                    id: 'acc-headphones',
+                    name: '헤드셋',
+                    defaultX: 50, defaultY: 45, width: 205, zIndex: 38,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 160" width="220" height="160">
+                            <path d="M25,100 C25,20 195,20 195,100" fill="none" stroke="#334155" stroke-width="12" stroke-linecap="round"/>
+                            <rect x="8" y="78" width="26" height="48" rx="12" fill="#38BDF8" stroke="#3D2C2E" stroke-width="5"/>
+                            <rect x="186" y="78" width="26" height="48" rx="12" fill="#38BDF8" stroke="#3D2C2E" stroke-width="5"/>
+                          </svg>`
+                },
+                {
+                    id: 'acc-bowtie',
+                    name: '나비넥타이',
+                    defaultX: 50, defaultY: 82, width: 75, zIndex: 40,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 70" width="120" height="70">
+                            <polygon points="60,35 18,12 18,58" fill="#4CC9F0" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <polygon points="60,35 102,12 102,58" fill="#4CC9F0" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                            <circle cx="60" cy="35" r="11" fill="#4361EE" stroke="#3D2C2E" stroke-width="5"/>
+                          </svg>`
+                },
+                {
+                    id: 'acc-star',
+                    name: '반짝 별스티커',
+                    defaultX: 74, defaultY: 58, width: 38, zIndex: 42,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">
+                            <polygon points="50,8 63,36 94,40 71,61 77,92 50,76 23,92 29,61 6,40 37,36" fill="#FFD166" stroke="#3D2C2E" stroke-width="5" stroke-linejoin="round"/>
+                          </svg>`
+                }
+            ]
+        };
+
+        // ==========================================
+        // 2. 상태 관리 변수
+        // ==========================================
+        let currentCategory = 'face';
+        let placedParts = [];
+        let selectedUid = null;
+        let nextUid = 1;
+
+        let draggingPlacedUid = null;
+        let dragOffsetX = 0;
+        let dragOffsetY = 0;
+        let draggingFromPalettePart = null;
+
+        const stageEl = document.getElementById('characterStage');
+        const partsLayerEl = document.getElementById('partsLayer');
+        const paletteGridEl = document.getElementById('paletteGrid');
+        const emptyHintEl = document.getElementById('emptyHint');
+        const controlsEl = document.getElementById('partControls');
+        const dragGhostEl = document.getElementById('dragGhost');
+
+        // ==========================================
+        // 3. 팔레트 렌더링 및 카테고리 전환
+        // ==========================================
+        function selectCategory(cat) {
+            currentCategory = cat;
+            document.querySelectorAll('.cat-btn').forEach(btn => {
+                btn.classList.remove('bg-pink-500', 'text-white', 'shadow-sm');
+                btn.classList.add('text-slate-600', 'hover:bg-white');
+            });
+            const activeBtn = document.getElementById(`cat-${cat}`);
+            activeBtn.classList.add('bg-pink-500', 'text-white', 'shadow-sm');
+            activeBtn.classList.remove('text-slate-600', 'hover:bg-white');
+
+            renderPalette();
+        }
+
+        function renderPalette() {
+            paletteGridEl.innerHTML = '';
+            const items = PARTS_DB[currentCategory] || [];
+
+            items.forEach(part => {
+                const card = document.createElement('div');
+                card.className = 'bg-orange-50/50 hover:bg-pink-50 border-2 border-orange-100 hover:border-pink-300 rounded-2xl p-2.5 flex flex-col items-center justify-between cursor-grab active:cursor-grabbing transition-all group shadow-sm';
+                card.innerHTML = `
+                    <div class="w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center pointer-events-none group-hover:scale-105 transition-transform [&>svg]:w-full [&>svg]:h-full">
+                        ${part.svg}
+                    </div>
+                    <span class="text-[11px] sm:text-xs font-bold text-slate-600 mt-1.5 pointer-events-none">${part.name}</span>
+                `;
+
+                card.addEventListener('click', () => {
+                    addPartToStage(part, part.defaultX, part.defaultY);
+                });
+
+                const startPaletteDrag = (clientX, clientY) => {
+                    draggingFromPalettePart = part;
+                    dragGhostEl.innerHTML = part.svg;
+                    const ghostSvg = dragGhostEl.querySelector('svg');
+                    if (ghostSvg) {
+                        ghostSvg.style.width = '100%';
+                        ghostSvg.style.height = '100%';
+                    }
+                    dragGhostEl.style.width = `${part.width * 0.65}px`;
+                    dragGhostEl.style.height = `${part.width * 0.65}px`;
+                    dragGhostEl.style.left = `${clientX}px`;
+                    dragGhostEl.style.top = `${clientY}px`;
+                    dragGhostEl.classList.remove('hidden');
+                };
+
+                card.addEventListener('mousedown', (e) => {
+                    if (e.button !== 0) return;
+                    startPaletteDrag(e.clientX, e.clientY);
+                });
+
+                card.addEventListener('touchstart', (e) => {
+                    if (e.touches.length > 0) {
+                        const t = e.touches[0];
+                        startPaletteDrag(t.clientX, t.clientY);
+                    }
+                }, { passive: true });
+
+                paletteGridEl.appendChild(card);
+            });
+        }
+
+        // ==========================================
+        // 4. 캔버스 내 파츠 추가 및 렌더링
+        // ==========================================
+        function addPartToStage(partDef, percentX, percentY) {
+            const uid = nextUid++;
+            const newPart = {
+                uid,
+                partId: partDef.id,
+                x: percentX,
+                y: percentY,
+                width: partDef.width,
+                scale: 1,
+                rotate: 0,
+                zIndex: partDef.zIndex + placedParts.length,
+                svg: partDef.svg
+            };
+            placedParts.push(newPart);
+            selectedUid = uid;
+            renderStage();
+        }
+
+        function renderStage() {
+            partsLayerEl.innerHTML = '';
+            emptyHintEl.style.display = placedParts.length === 0 ? 'flex' : 'none';
+            document.getElementById('partCountBadge').textContent = `배치된 파츠: ${placedParts.length}개`;
+
+            if (selectedUid !== null && placedParts.some(p => p.uid === selectedUid)) {
+                controlsEl.classList.remove('opacity-40', 'pointer-events-none');
+            } else {
+                controlsEl.classList.add('opacity-40', 'pointer-events-none');
+            }
+
+            const stageWidth = stageEl.clientWidth || 360;
+            const scaleRatio = stageWidth / 360;
+
+            placedParts.forEach(item => {
+                const el = document.createElement('div');
+                el.className = `placed-part [&>svg]:w-full [&>svg]:h-auto ${item.uid === selectedUid ? 'selected' : ''}`;
+                el.style.left = `${item.x}%`;
+                el.style.top = `${item.y}%`;
+                el.style.width = `${item.width * scaleRatio}px`;
+                el.style.zIndex = item.zIndex;
+                el.style.transform = `translate(-50%, -50%) scale(${item.scale}) rotate(${item.rotate}deg)`;
+                el.innerHTML = item.svg;
+
+                el.addEventListener('mousedown', (e) => {
+                    e.stopPropagation();
+                    selectPart(item.uid);
+                    startStageDrag(item, e.clientX, e.clientY);
+                });
+
+                el.addEventListener('touchstart', (e) => {
+                    e.stopPropagation();
+                    if (e.touches.length > 0) {
+                        selectPart(item.uid);
+                        startStageDrag(item, e.touches[0].clientX, e.touches[0].clientY);
+                    }
+                }, { passive: true });
+
+                partsLayerEl.appendChild(el);
+            });
+        }
+
+        function selectPart(uid) {
+            selectedUid = uid;
+            renderStage();
+        }
+
+        stageEl.addEventListener('mousedown', () => {
+            if (selectedUid !== null) {
+                selectedUid = null;
+                renderStage();
+            }
+        });
+
+        // ==========================================
+        // 5. 통합 드래그 이동 처리
+        // ==========================================
+        function startStageDrag(item, clientX, clientY) {
+            draggingPlacedUid = item.uid;
+            const rect = stageEl.getBoundingClientRect();
+            const currentPxX = (item.x / 100) * rect.width;
+            const currentPxY = (item.y / 100) * rect.height;
+            dragOffsetX = clientX - rect.left - currentPxX;
+            dragOffsetY = clientY - rect.top - currentPxY;
+        }
+
+        function handleGlobalMove(clientX, clientY) {
+            if (draggingFromPalettePart) {
+                dragGhostEl.style.left = `${clientX}px`;
+                dragGhostEl.style.top = `${clientY}px`;
+                return;
+            }
+
+            if (draggingPlacedUid !== null) {
+                const part = placedParts.find(p => p.uid === draggingPlacedUid);
+                if (!part) return;
+
+                const rect = stageEl.getBoundingClientRect();
+                let newX = ((clientX - rect.left - dragOffsetX) / rect.width) * 100;
+                let newY = ((clientY - rect.top - dragOffsetY) / rect.height) * 100;
+
+                newX = Math.max(5, Math.min(95, newX));
+                newY = Math.max(5, Math.min(95, newY));
+
+                part.x = newX;
+                part.y = newY;
+                renderStage();
+            }
+        }
+
+        function handleGlobalEnd(clientX, clientY) {
+            if (draggingFromPalettePart) {
+                const rect = stageEl.getBoundingClientRect();
+                if (
+                    clientX >= rect.left && clientX <= rect.right &&
+                    clientY >= rect.top && clientY <= rect.bottom
+                ) {
+                    const dropX = ((clientX - rect.left) / rect.width) * 100;
+                    const dropY = ((clientY - rect.top) / rect.height) * 100;
+                    addPartToStage(draggingFromPalettePart, dropX, dropY);
+                }
+                draggingFromPalettePart = null;
+                dragGhostEl.classList.add('hidden');
+            }
+
+            draggingPlacedUid = null;
+        }
+
+        window.addEventListener('mousemove', (e) => handleGlobalMove(e.clientX, e.clientY));
+        window.addEventListener('mouseup', (e) => handleGlobalEnd(e.clientX, e.clientY));
+
+        window.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                handleGlobalMove(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, { passive: true });
+
+        window.addEventListener('touchend', (e) => {
+            if (e.changedTouches.length > 0) {
+                handleGlobalEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+            }
+        });
+
+        window.addEventListener('resize', renderStage);
+
+        // ==========================================
+        // 6. 파츠 변형, 랜덤 조합, 초기화 및 PNG 저장
+        // ==========================================
+        function modifySelected(type, delta) {
+            const part = placedParts.find(p => p.uid === selectedUid);
+            if (!part) return;
+
+            if (type === 'scale') {
+                part.scale = Math.max(0.4, Math.min(2.2, +(part.scale + delta).toFixed(2)));
+            } else if (type === 'rotate') {
+                part.rotate = (part.rotate + delta) % 360;
+            } else if (type === 'layer') {
+                if (delta > 0) {
+                    const maxZ = Math.max(...placedParts.map(p => p.zIndex), 10);
+                    part.zIndex = maxZ + 1;
+                } else {
+                    const minZ = Math.min(...placedParts.map(p => p.zIndex), 10);
+                    part.zIndex = Math.max(1, minZ - 1);
+                }
+            }
+            renderStage();
+        }
+
+        function deleteSelected() {
+            if (selectedUid === null) return;
+            placedParts = placedParts.filter(p => p.uid !== selectedUid);
+            selectedUid = null;
+            renderStage();
+        }
+
+        function resetCanvas() {
+            placedParts = [];
+            selectedUid = null;
+            renderStage();
+        }
+
+        function changeStageBg(color) {
+            stageEl.style.backgroundColor = color;
+        }
+
+        function randomizeCharacter() {
+            placedParts = [];
+            const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+            const face = pick(PARTS_DB.face);
+            const eyes = pick(PARTS_DB.eyes);
+            const mouth = pick(PARTS_DB.mouth);
+            const hair = pick(PARTS_DB.hair);
+            const acc = pick(PARTS_DB.acc);
+
+            [face, eyes, mouth, hair, acc].forEach((p, idx) => {
+                placedParts.push({
+                    uid: nextUid++,
+                    partId: p.id,
+                    x: p.defaultX,
+                    y: p.defaultY,
+                    width: p.width,
+                    scale: 1,
+                    rotate: 0,
+                    zIndex: p.zIndex + idx,
+                    svg: p.svg
+                });
+            });
+
+            selectedUid = null;
+            renderStage();
+        }
+
+        async function exportCharacterImage() {
+            const exportCanvas = document.createElement('canvas');
+            const size = 600;
+            exportCanvas.width = size;
+            exportCanvas.height = size;
+            const ctx = exportCanvas.getContext('2d');
+
+            ctx.fillStyle = stageEl.style.backgroundColor || '#ffffff';
+            ctx.fillRect(0, 0, size, size);
+
+            const sorted = [...placedParts].sort((a, b) => a.zIndex - b.zIndex);
+
+            for (const item of sorted) {
+                await drawSvgPartToCanvas(ctx, item, size);
+            }
+
+            const dataUrl = exportCanvas.toDataURL('image/png');
+            document.getElementById('exportedImg').src = dataUrl;
+            document.getElementById('downloadLink').href = dataUrl;
+            
+            const modal = document.getElementById('exportModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function drawSvgPartToCanvas(ctx, item, canvasSize) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                const svgBlob = new Blob([item.svg], { type: 'image/svg+xml;charset=utf-8' });
+                const url = URL.createObjectURL(svgBlob);
+
+                img.onload = () => {
+                    const cx = (item.x / 100) * canvasSize;
+                    const cy = (item.y / 100) * canvasSize;
+                    const drawW = (item.width / 360) * canvasSize * item.scale;
+                    const aspect = (img.naturalHeight || img.height) / (img.naturalWidth || img.width) || 1;
+                    const drawH = drawW * aspect;
+
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.rotate((item.rotate * Math.PI) / 180);
+                    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+                    ctx.restore();
+
+                    URL.revokeObjectURL(url);
+                    resolve();
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    resolve();
+                };
+                img.src = url;
+            });
+        }
+
+        function closeExportModal() {
+            const modal = document.getElementById('exportModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // 안전하게 DOM 및 아이콘 초기화 후 게임 시작
+        window.addEventListener('DOMContentLoaded', () => {
+            if (window.lucide) {
+                lucide.createIcons();
+            }
+            renderPalette();
+            randomizeCharacter();
+        });
+    </script>
+</body>
+</html>                       
